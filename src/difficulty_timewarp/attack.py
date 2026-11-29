@@ -111,27 +111,30 @@ def bitcoin_window_with_fix(
     max_rewind: float = 600.0,
 ) -> float:
     """
-    Bitcoin window retarget with the BIP-94 timestamp check applied.
+    Bitcoin window retarget with the BIP-94 timestamp rule applied.
 
-    If the latest block violates the BIP-94 rule, its timestamp is adjusted
-    upward before the difficulty calculation proceeds.  In practice a node
-    would reject the block; in simulation we clamp and continue.
+    The retarget happens when the LAST block of a window has been added.
+    At that moment we look at the FIRST block of the same window: under
+    BIP-94 its timestamp may not be more than *max_rewind* seconds before
+    the last block of the previous window.  If the attacker pushed it lower,
+    we use the smallest allowed value instead (in a real node the block
+    would be rejected).  This removes the fake "long window" the attack needs.
     """
     from difficulty_timewarp.rules import bitcoin_window as _btc
+    from difficulty_timewarp.sim import Block
 
-    # Enforce BIP-94 on the latest block before retarget.
-    latest = blocks[-1]
-    if latest.height >= window and latest.height % window == 0:
-        prev_last = blocks[-2]
-        min_ts = prev_last.timestamp - max_rewind
-        if latest.timestamp < min_ts:
-            # Clamp timestamp up (simulate rejection / correction).
-            blocks = list(blocks)  # shallow copy
-            from difficulty_timewarp.sim import Block
-            blocks[-1] = Block(
-                height=latest.height,
-                timestamp=min_ts,
-                difficulty=latest.difficulty,
+    next_height = len(blocks)
+    is_retarget = next_height >= 2 * window and next_height % window == 0
+    if is_retarget:
+        start = next_height - window          # first block of this window
+        first = blocks[start]
+        floor = blocks[start - 1].timestamp - max_rewind
+        if first.timestamp < floor:
+            blocks = list(blocks)             # copy; never change the chain
+            blocks[start] = Block(
+                height=first.height,
+                timestamp=floor,
+                difficulty=first.difficulty,
             )
 
     return _btc(blocks, target_interval, window=window)

@@ -2,7 +2,7 @@
 I3 — Attack.
 
 Sides: C2 (attacker) + A2 (timestamp rules).
-Leader: Mazen Damergi.
+Leader: Le Khanh Hien.
 
 Done when:
   Attack lowers difficulty only for the Bitcoin window; every forged

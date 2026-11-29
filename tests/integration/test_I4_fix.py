@@ -18,15 +18,15 @@ def test_fix_removes_attack_gain():
     """With BIP-94 fix, the attack no longer decreases difficulty."""
     window = 50
     sim = Simulator(target_interval=600.0)
-    attacker = TimewarpAttacker(share=0.6, window=window)
+    attacker = TimewarpAttacker(share=0.9, window=window)
 
-    # With fix.
-    rule = lambda b, ti: bitcoin_window_with_fix(b, ti, window=window)
-    blocks = sim.simulate(rule, Scenario.constant(), 5000, seed=42, attacker=attacker)
+    no_fix = sim.simulate(lambda b, ti: bitcoin_window(b, ti, window=window),
+                          Scenario.constant(), 10000, seed=42, attacker=attacker)
+    fixed = sim.simulate(lambda b, ti: bitcoin_window_with_fix(b, ti, window=window),
+                         Scenario.constant(), 10000, seed=42, attacker=attacker)
 
-    assert blocks[-1].difficulty > blocks[0].difficulty * 0.5, (
-        f"Fix did not stop the attack: {blocks[-1].difficulty}"
-    )
+    assert no_fix[-1].difficulty < 0.1
+    assert fixed[-1].difficulty > 0.5, f"Fix did not stop the attack: {fixed[-1].difficulty}"
 
 
 def test_honest_metrics_unchanged():
