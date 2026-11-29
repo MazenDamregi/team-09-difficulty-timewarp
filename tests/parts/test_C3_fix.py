@@ -52,20 +52,35 @@ def test_bip94_rejects_attack():
 
 
 def test_fix_stops_difficulty_drop():
-    """With the BIP-94 fix, the attack no longer lowers difficulty."""
+    """
+    Same attacker, same seed: without the fix difficulty collapses,
+    with the fix it stays near the honest level.
+    """
+    window = 50
+    sim = Simulator(target_interval=600.0)
+    attacker = TimewarpAttacker(share=0.9, window=window)
+    rule_no_fix = lambda b, ti: bitcoin_window(b, ti, window=window)
+    rule_fix = lambda b, ti: bitcoin_window_with_fix(b, ti, window=window)
+
+    no_fix = sim.simulate(rule_no_fix, Scenario.constant(), 10000, seed=42, attacker=attacker)
+    fixed = sim.simulate(rule_fix, Scenario.constant(), 10000, seed=42, attacker=attacker)
+
+    # Must-fail check: the attack really works without the fix ...
+    assert no_fix[-1].difficulty < 0.1, f"attack too weak: {no_fix[-1].difficulty}"
+    # ... and the fix stops it.
+    assert fixed[-1].difficulty > 0.5, f"fix failed: {fixed[-1].difficulty}"
+
+
+def test_fix_changes_the_result_under_attack():
+    """The fixed rule must give a DIFFERENT series than the plain rule under attack."""
     window = 50
     sim = Simulator(target_interval=600.0)
     attacker = TimewarpAttacker(share=0.6, window=window)
-    rule_fix = lambda b, ti: bitcoin_window_with_fix(b, ti, window=window)
-
-    blocks = sim.simulate(rule_fix, Scenario.constant(), 5000, seed=42, attacker=attacker)
-
-    final = blocks[-1].difficulty
-    initial = blocks[0].difficulty
-    # Difficulty should NOT have dropped significantly.
-    assert final > initial * 0.5, (
-        f"Fix failed: difficulty still dropped from {initial} to {final}"
-    )
+    a = sim.simulate(lambda b, ti: bitcoin_window(b, ti, window=window),
+                     Scenario.constant(), 3000, seed=7, attacker=attacker)
+    b = sim.simulate(lambda b, ti: bitcoin_window_with_fix(b, ti, window=window),
+                     Scenario.constant(), 3000, seed=7, attacker=attacker)
+    assert any(abs(x.difficulty - y.difficulty) > 1e-9 for x, y in zip(a, b))
 
 
 def test_fix_does_not_hurt_honest():
